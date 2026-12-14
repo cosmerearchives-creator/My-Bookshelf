@@ -19,3 +19,17 @@ Android requires installation approval and matching signing certificates.
 For stable signing configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as GitHub Actions secrets.
 Without a keystore the workflow publishes a debug build for testing.
+
+## Shelf views and backups
+
+Switch between Covers and Spines on either collection. Generated spines use the
+title, author and a darkened dominant cover color, with a stable fallback color
+when the cover is unavailable. To replace one, open a book, expand Spine photo,
+take or select a picture, adjust the crop and save. Use generated spine removes
+that photo when saved. Only the cropped JPEG is stored in the library.
+
+Library backup saves both collections and their spine photos to a JSON file.
+Choose a location outside the app and keep it private. Restore replaces both
+collections after confirmation. Front covers are looked up again by ISBN.
+Photo capacity depends on WebView local storage limits. The photo tests require
+Pillow in addition to Playwright.

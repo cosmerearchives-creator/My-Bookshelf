@@ -8,7 +8,8 @@
 <header><h1>Bookshelf</h1><button class="primary" id="add">＋ Add book</button></header>
 <nav><button id="owned">My shelf</button><button id="wish">Wishlist</button></nav>
 <input type="search" id="search" placeholder="Search by title, author or ISBN" aria-label="Search current collection">
-<p id="total"></p>
+<div class="toolbar"><p id="total"></p>
+<div role="group" aria-label="Shelf view"><button id="covers">Covers</button><button id="spines">Spines</button></div></div>
 <section id="shelf"></section>
 <div id="empty">
 <svg viewBox="0 0 180 120" width="168" aria-hidden="true">
@@ -22,6 +23,11 @@
 <h2 id="intro"></h2><p id="hint"></p>
 <button id="quick" class="primary">Scan ISBN</button>
 </div>
+<details id="backup"><summary>Library backup</summary>
+<p>Save books, wishlist and spine photos before uninstalling. Restoring replaces your current library.</p>
+<button id="export">Save backup</button> <button id="import">Restore</button>
+<input id="restoreFile" type="file" accept="application/json" hidden>
+<p id="result" role="status"></p></details>
 </main>
 <dialog id="editor">
 <form id="book">
@@ -33,6 +39,22 @@
 <label>Title<input id="title" required maxlength="300"></label>
 <label>Author<input id="author" maxlength="300"></label>
 <label>Collection<select id="collection"><option value="owned">My shelf</option><option value="wish">Wishlist</option></select></label>
+<details id="photo">
+<summary>Spine photo <small id="photoState"></small></summary>
+<p>Keep the spine upright and centered. A saved photo replaces the generated spine for this book.</p>
+<div class="line"><button type="button" id="camera">Take photo</button><button type="button" id="gallery">Choose photo</button></div>
+<input type="file" accept="image/*" hidden id="source">
+<input type="file" accept="image/*" capture="environment" hidden id="capture">
+<p id="photoError" role="status"></p>
+<div id="crop" hidden>
+<canvas width="144" height="840" id="strip" aria-label="Spine preview"></canvas>
+<div id="adjust">
+<label>Horizontal position<input id="pan" type="range" min="0" max="100"></label>
+<label>Vertical position<input id="vertical" type="range" min="0" max="100"></label>
+<label>Zoom<input id="zoom" type="range" min="100" max="400"></label>
+<button type="button" id="rotate">Rotate 90°</button></div>
+<button type="button" id="clearPhoto">Use generated spine</button>
+</div></details>
 <button class="primary" id="save">Save book</button>
 <button type="button" id="remove">Remove book</button>
 </form>

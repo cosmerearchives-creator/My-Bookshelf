@@ -40,6 +40,70 @@ public class MainActivity extends Activity {
     private long downloadId = -1;
     private Uri readyApk;
 
+    private static final int CAMERA = 504, BACKUP = 505;
+    private Uri photoUri;
+
+    private void captureSpine() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, CAMERA);
+            return;
+        }
+        try {
+            java.io.File folder = new java.io.File(getCacheDir(), "spines");
+            folder.mkdirs();
+            java.io.File file = new java.io.File(folder, "capture.jpg");
+            photoUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName()+".photos", file);
+            Intent camera = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoUri)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(camera, CAMERA);
+        } catch (Exception ex) { cancelPhoto(); }
+    }
+
+    private void cancelPhoto() {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        fileCallback = null;
+        alert("Camera unavailable. Choose an existing spine photo instead.");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == CAMERA) {
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) captureSpine();
+            else cancelPhoto();
+        }
+    }
+
+    private void writeBackup(Uri destination) {
+        webView.evaluateJavascript("JSON.parse(localStorage.getItem('bookshelf.v1') || '[]')", json -> {
+            new Thread(() -> {
+                try {
+                    if (json == null || !json.startsWith("[")) throw new IllegalStateException();
+                    try (java.io.OutputStream out = getContentResolver().openOutputStream(destination, "wt")) {
+                        out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    runOnUiThread(() -> alert("Library backup saved."));
+                } catch (Exception ex) { runOnUiThread(() -> alert("Backup failed. Keep your installed app.")); }
+            }).start();
+        });
+    }
+
+    // Only proxy ISBN cover thumbnails, so canvas can sample pixels on the local app origin.
+    private WebResourceResponse paletteImage(String isbn) {
+        if (!isbn.matches("97[89][0-9]{10}")) return null;
+        try {
+            HttpURLConnection source = (HttpURLConnection) new URL(
+                "https://covers.openlibrary.org/b/isbn/"+isbn+"-M.jpg?default=false").openConnection();
+            source.setConnectTimeout(7000);
+            source.setReadTimeout(10000);
+            source.setRequestProperty("User-Agent", "Bookshelf-Android");
+            if (source.getResponseCode()==200 && "image/jpeg".equalsIgnoreCase(source.getContentType()))
+                return new WebResourceResponse("image/jpeg", null, source.getInputStream());
+            source.disconnect();
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -59,9 +123,17 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+            .addPathHandler("/palette/", this::paletteImage)
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         webView.setWebViewClient(new WebViewClientCompat() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                if ("bookshelf://backup".equals(req.getUrl().toString()) && req.isForMainFrame()) {
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                            .putExtra(Intent.EXTRA_TITLE, "Bookshelf.json"), BACKUP);
+                    } catch (Exception ex) { alert("Cannot open the backup picker."); }
+                }
                 if ("bookshelf://scan".equals(req.getUrl().toString()) && req.isForMainFrame()) {
                     new IntentIntegrator(MainActivity.this)
                         .setDesiredBarcodeFormats(IntentIntegrator.EAN_13)
@@ -78,6 +150,7 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
+                if (params.isCaptureEnabled()) { captureSpine(); return true; }
                 try { startActivityForResult(params.createIntent(), PICK_FILE); return true; }
                 catch (Exception e) { fileCallback = null; cb.onReceiveValue(null); return false; }
             }
@@ -186,7 +259,7 @@ public class MainActivity extends Activity {
     }
 
     private void alert(String message) {
-        new AlertDialog.Builder(this).setTitle("Bookshelf updater").setMessage(message).setPositiveButton("OK", null).show();
+        new AlertDialog.Builder(this).setTitle("Bookshelf").setMessage(message).setPositiveButton("OK", null).show();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -196,6 +269,15 @@ public class MainActivity extends Activity {
             if (scan.getContents() != null) {
                 webView.evaluateJavascript("receiveISBN(" + JSONObject.quote(scan.getContents()) + ")", null);
             }
+            return;
+        }
+        if (requestCode == BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            writeBackup(data.getData());
+            return;
+        }
+        if (requestCode == CAMERA && fileCallback != null) {
+            fileCallback.onReceiveValue(resultCode == RESULT_OK && photoUri != null ? new Uri[]{photoUri} : null);
+            fileCallback = null;
             return;
         }
         if (requestCode == PICK_FILE && fileCallback != null) {

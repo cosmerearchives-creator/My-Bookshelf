@@ -36,3 +36,24 @@ label input,select,.line{margin-top:5px;font:16px system-ui}
 #message:empty{display:none}
 #remove{color:#983b2d}
 @media(max-width:360px){h1{font-size:29px}}
+.toolbar{display:flex;align-items:center;justify-content:space-between;margin:10px 0 16px}
+.toolbar button{font-size:14px;background:transparent;border-radius:9px}
+.toolbar [aria-pressed=true]{background:#e6dbc5;box-shadow:inset 0 -2px #ac9166}
+#shelf.bindings{grid-template-columns:repeat(auto-fill,48px);gap:24px 0}
+.binding{display:flex;align-items:center;justify-content:center;position:relative;width:48px;height:280px;background:#374f58;color:#fff8e6;border-radius:5px 5px 1px 1px;overflow:hidden}
+.binding:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0006,#fff2 13%,transparent 34%,transparent 78%,#0006);box-shadow:inset 0 1px #fff5}
+.binding img{width:100%;height:100%}
+.lettering{display:flex;gap:9px;align-items:center;writing-mode:vertical-rl;height:95%;border-block:1px solid #ffffff36;padding:8px 3px;border-inline:3px double currentColor}
+.lettering b,.lettering em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lettering b{font: bold 17px Georgia;flex:1}
+.lettering em{font:12px system-ui;max-height:38%}
+.lettering i{font-size:10px}
+details{border-top:1px solid #d9cfbe;padding:10px 0}
+summary{cursor:pointer;padding:10px 0;font-weight:600}
+#backup{margin-top:42px}
+#photoState{font-weight:400}
+#strip{display:block;width:48px;height:280px;margin:10px auto;box-shadow:1px 3px 8px #0004}
+#adjust input{padding:0;accent-color:#205646}
+#crop button{width:100%;margin-top:8px}
+#photoError{color:#95361f}
+#book{grid-template-columns:minmax(0,1fr)}
