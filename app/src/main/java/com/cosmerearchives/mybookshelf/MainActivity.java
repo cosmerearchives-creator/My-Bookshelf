@@ -1,4 +1,4 @@
-package com.cosmerearchives.silverlight;
+package com.cosmerearchives.mybookshelf;
 
 import android.app.Activity;
 import com.google.zxing.integration.android.IntentIntegrator;

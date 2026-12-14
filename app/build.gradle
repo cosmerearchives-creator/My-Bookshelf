@@ -1,9 +1,9 @@
 plugins { id 'com.android.application' }
 android {
- namespace 'com.cosmerearchives.silverlight'
+ namespace 'com.cosmerearchives.mybookshelf'
  compileSdk 35
  defaultConfig {
-  applicationId 'com.cosmerearchives.silverlight'
+  applicationId 'com.cosmerearchives.mybookshelf'
   minSdk 26
   targetSdk 35
   versionCode 800000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')

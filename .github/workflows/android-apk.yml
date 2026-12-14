@@ -39,6 +39,11 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk Bookshelf.apk
             echo "SIGNING=Debug signatures can differ between builds and prevent in-place updates. Uninstalling clears your library." >> "$GITHUB_ENV"
           fi
+      - name: Verify standalone Bookshelf application ID
+        run: |
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging Bookshelf.apk > "$RUNNER_TEMP/bookshelf-badging.txt"
+          grep -F "package: name='com.cosmerearchives.mybookshelf'" "$RUNNER_TEMP/bookshelf-badging.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: Bookshelf-APK
