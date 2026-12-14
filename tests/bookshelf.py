@@ -21,3 +21,21 @@ with sync_playwright() as pw:
  p.click('#remove');p.click('#remove')
  assert p.evaluate("localStorage['bookshelf.v1']")=='[]'
  print('passed')
+
+ # Regression: the edit preview loaded, but the hidden shelf image never did.
+ p.route('https://covers.openlibrary.org/b/isbn/9781501142970-M.jpg*',
+         lambda r:r.fulfill(content_type='image/svg+xml',
+             body='<svg xmlns="http://www.w3.org/2000/svg" width="140" height="210"><text y="60">It</text></svg>'))
+ p.click('#add')
+ p.fill('#isbn','9781501142970')
+ p.click('#lookup')
+ p.wait_for_selector('#preview:visible')
+ p.fill('#title','It')
+ p.fill('#author','Stephen King')
+ p.click('#save')
+ for step in ('save','reload','search'):
+  if step=='reload': p.reload()
+  if step=='search': p.fill('#search','King')
+  p.wait_for_selector('.cover img:visible')
+  assert p.locator('.cover img').evaluate('img => img.naturalWidth === 140')
+ print('Cover regression passed')

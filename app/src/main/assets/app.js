@@ -40,7 +40,7 @@ function render() {
     count++;
     const item = document.createElement('button');
     item.className = 'volume';
-    item.innerHTML = '<span class="cover"><span></span><img loading="lazy" alt=""></span><span class="wood"></span><strong></strong><small></small>';
+    item.innerHTML = '<span class="cover"><span></span><img alt=""></span><span class="wood"></span><strong></strong><small></small>';
     item.querySelector('.cover span').textContent = b.title;
     item.querySelector('strong').textContent = b.title;
     item.querySelector('small').textContent = b.author;
