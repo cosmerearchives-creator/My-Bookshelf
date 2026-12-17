@@ -3,7 +3,10 @@ android {
  namespace 'com.cosmerearchives.lark'
  compileSdk 35
  testOptions.unitTests.includeAndroidResources = true
- testOptions.unitTests.all { testLogging { exceptionFormat "full" } }
+ testOptions.unitTests.all {
+  systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+  testLogging { exceptionFormat "full" }
+ }
  defaultConfig {
   applicationId 'com.cosmerearchives.lark'
   minSdk 26
