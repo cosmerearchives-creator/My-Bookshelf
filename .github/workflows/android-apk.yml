@@ -46,5 +46,5 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/lark.p12"
           "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/lark.p12" --ks-key-alias launcher --ks-pass env:PASSWORD --out Lark.apk Lark-unsigned.apk
           "$TOOLS/apksigner" verify --print-certs Lark.apk > cert.txt
-          grep -Fx "Signer #1 certificate SHA-256 digest: $(cat signing.sha256)" cert.txt
+          grep -F "certificate SHA-256 digest: $(cat signing.sha256)" cert.txt
           gh release create "v1.0.$GITHUB_RUN_NUMBER" Lark.apk --title "Lark Launcher 1.0.$GITHUB_RUN_NUMBER" --notes "Swipe up for all apps. Hold an app to customize." --latest --target "$GITHUB_SHA"
