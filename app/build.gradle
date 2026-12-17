@@ -3,6 +3,7 @@ android {
  namespace 'com.cosmerearchives.lark'
  compileSdk 35
  testOptions.unitTests.includeAndroidResources = true
+ testOptions.unitTests.all { testLogging { exceptionFormat "full" } }
  defaultConfig {
   applicationId 'com.cosmerearchives.lark'
   minSdk 26

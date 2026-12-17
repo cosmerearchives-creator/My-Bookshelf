@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
     private EditText search;
     private TextView title, empty;
     private ListView list;
-    private boolean managing, swipe, loaded;
+    private boolean managing, swipe, loaded, atBottom;
     private float startX, startY;
 
     private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity {
         home.items.clear();
         for (String id : pins) if (byId.containsKey(id) && !hidden.contains(id)) home.items.add(byId.get(id));
         home.notifyDataSetChanged();
-        if (panel!=null && panel.isShown()) filter();
+        if (panel!=null && panel.getVisibility()==View.VISIBLE) filter();
     }
     private void filter() {
         String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
@@ -262,11 +262,13 @@ public final class MainActivity extends Activity {
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked()==MotionEvent.ACTION_DOWN) {
-            swipe = grid.isShown() && !grid.canScrollVertically(1);
+            swipe = grid.getVisibility()==View.VISIBLE;
+            atBottom = grid.getChildCount()==0 || !grid.canScrollVertically(1);
             startX = event.getX();
             startY = event.getY();
         }
-        if (swipe && event.getActionMasked()==MotionEvent.ACTION_MOVE &&
+        boolean fast = event.getEventTime()-event.getDownTime()<220 && startY-event.getY()>dp(105);
+        if (swipe && (atBottom || fast) && event.getActionMasked()==MotionEvent.ACTION_MOVE &&
                 startY-event.getY()>Math.max(dp(52),Math.abs(startX-event.getX())*1.3f)) {
             swipe = false;
             MotionEvent cancel = MotionEvent.obtain(event);
@@ -280,7 +282,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (managing) showList(false);
-        else if (!grid.isShown()) showHome();
+        else if (grid.getVisibility()!=View.VISIBLE) showHome();
         else if (!getPackageName().equals(defaultHome())) finish();
     }
     private String defaultHome() {
