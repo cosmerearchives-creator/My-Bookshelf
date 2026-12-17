@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void onApps(List<App> apps) {
+    void onApps(List<App> apps) {
         installed = apps;
         byId.clear();
         for (App a : apps) byId.put(a.id,a);
@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
         }).show();
     }
 
-    private void showList(boolean hiddenOnly) {
+    void showList(boolean hiddenOnly) {
         managing = hiddenOnly;
         if (panel==null) makePanel();
         panel.setVisibility(View.VISIBLE);
