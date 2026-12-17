@@ -24,7 +24,12 @@ final class HomeSurface extends FrameLayout {
     private FrameLayout overlay;
     private View hit;
     private float x0,y0,oldX,oldY;
-    private boolean moving,tracking;
+    private enum Gesture { IDLE, PRESS, DRAG, RADIAL, SWIPE }
+    private Gesture gesture = Gesture.IDLE;
+    private TextView returnTarget;
+    private int targetLeft,targetTop,targetWidth;
+    private final Set<String> assigned = new HashSet<>();
+    boolean onHome(String id){return assigned.contains(id);}
     private int selected = -1;
     private final Runnable hold = this::held;
 
@@ -54,12 +59,13 @@ final class HomeSurface extends FrameLayout {
         cancel();
         removeAllViews();
         keys.clear();
+        assigned.clear();
         visible.clear();
         for(App a:available) if(!hidden.contains(a.id))visible.put(a.id,a);
         for(App a:pinned){
+            assigned.add(a.id);
             View tile=owner.shortcut(a);
             tile.setOnClickListener(v->owner.launch(a));
-            tile.setOnLongClickListener(v->{owner.options(a);return true;});
             addTile(tile,a.id);
         }
         for(String id:groups){
@@ -75,6 +81,7 @@ final class HomeSurface extends FrameLayout {
                 View dot;
                 int size;
                 if(app!=null){
+                    assigned.add(app.id);
                     ImageView image=new ImageView(owner);
                     owner.bindIcon(image,app);
                     dot=image;
@@ -95,9 +102,8 @@ final class HomeSurface extends FrameLayout {
             label.setShadowLayer(dp(4),0,dp(1),Color.BLACK);
             label.setPadding(0,dp(6),0,0);
             tile.addView(label,-1,-2);
-            tile.setContentDescription(name(id)+", radial menu. Tap to edit or hold and slide.");
+            tile.setContentDescription(name(id)+", radial menu. Swipe to launch, tap to edit or hold to move.");
             tile.setOnClickListener(v->edit(id,-1,-1));
-            tile.setOnLongClickListener(v->{edit(id,-1,-1);return true;});
             addTile(tile,id);
         }
     }
@@ -126,6 +132,7 @@ final class HomeSurface extends FrameLayout {
         for(Map.Entry<View,String> entry:keys.entrySet()){
             View v=entry.getKey();
             String id=entry.getValue();
+            if(gesture==Gesture.DRAG && v==hit)continue;
             if(!prefs.contains("x:"+id)){v.setX(-width*2);continue;}
             v.setX(maxX*prefs.getFloat("x:"+id,0));
             v.setY(maxY*prefs.getFloat("y:"+id,0));
@@ -148,34 +155,27 @@ final class HomeSurface extends FrameLayout {
             if(!placed){v.setX(maxX/2f);v.setY(maxY/2f);}
         }
     }
-    private void moveMode(boolean enabled){
-        moving=enabled;
-        for(View v:keys.keySet()) v.setBackground(enabled?shape(0x55203e44,16):null);
-        if(enabled) Toast.makeText(owner,"Drag icons anywhere. Tap empty space or press Back to finish.",Toast.LENGTH_LONG).show();
-    }
-    void moveIcons(){owner.showHome();moveMode(true);}
     boolean back(){
-        if(!moving && overlay==null)return false;
+        if(gesture==Gesture.IDLE)return false;
         cancel();
         return true;
     }
     void cancel(){
-        reset();
-        if(moving)moveMode(false);
-    }
-    private void reset(){
         removeCallbacks(hold);
         if(overlay!=null){removeView(overlay);overlay=null;Arrays.fill(targets,null);}
-        if(moving && hit!=null){hit.setX(oldX);hit.setY(oldY);}
-        tracking=false;
+        if(returnTarget!=null){removeView(returnTarget);returnTarget=null;}
+        if(gesture==Gesture.DRAG && hit!=null){
+            hit.setScaleX(1);hit.setScaleY(1);hit.setTranslationZ(0);
+            hit.setX(oldX);hit.setY(oldY);
+        }
+        gesture=Gesture.IDLE;
         hit=null;
         selected=-1;
     }
     private void homeMenu(float x,float y){
-        new AlertDialog.Builder(owner).setItems(new String[]{"New radial menu","Move icons","All apps"},(d,i)->{
+        new AlertDialog.Builder(owner).setItems(new String[]{"New radial menu","All apps"},(d,i)->{
             if(i==0)edit(null,x,y);
-            if(i==1)moveIcons();
-            if(i==2)owner.showList(false);
+            else owner.showList(false);
         }).show();
     }
     void create(){owner.showHome();edit(null,-1,-1);}
@@ -270,18 +270,52 @@ final class HomeSurface extends FrameLayout {
     }
 
     private void held(){
-        if(!tracking)return;
+        if(gesture!=Gesture.PRESS)return;
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if(hit==null){
-            reset();
+            cancel();
             homeMenu(x0,y0);
-        }else if(!radial(hit)){
-            View item=hit;
-            reset();
-            item.performLongClick();
-        }else{
-            showWheel(keys.get(hit));
+            return;
         }
+        gesture=Gesture.DRAG;
+        hit.setScaleX(1.12f);
+        hit.setScaleY(1.12f);
+        hit.setTranslationZ(dp(8));
+        if(radial(hit))return;
+        // Keep the drop zone away from the pickup point, including on short screens.
+        targetWidth=Math.min(dp(196),getWidth());
+        targetLeft=(getWidth()-targetWidth)/2;
+        targetTop=y0>getHeight()/2f?dp(8):getHeight()-dp(60);
+        returnTarget=owner.text("Move to All apps",16,Color.WHITE);
+        returnTarget.setGravity(Gravity.CENTER);
+        returnTarget.setBackground(shape(0xee193e40,26));
+        returnTarget.setTranslationZ(dp(12));
+        LayoutParams lp=new LayoutParams(targetWidth,dp(52),Gravity.LEFT|Gravity.TOP);
+        lp.leftMargin=targetLeft; lp.topMargin=targetTop;
+        addView(returnTarget,lp);
+    }
+    private void drag(float x,float y,boolean up){
+        hit.setX(bound(oldX+x-x0,getWidth()-width));
+        hit.setY(bound(oldY+y-y0,getHeight()-height));
+        boolean remove=returnTarget!=null && x>=targetLeft && x<=targetLeft+targetWidth
+            && y>=targetTop && y<=targetTop+dp(52);
+        if(returnTarget!=null && remove!=returnTarget.isSelected()){
+            returnTarget.setSelected(remove);
+            returnTarget.setBackground(shape(remove?0xff267969:0xee193e40,26));
+        }
+        if(!up)return;
+        String id=keys.get(hit);
+        if(remove){
+            cancel();
+            owner.unpin(id);
+            return;
+        }
+        if(!occupied(hit,hit.getX(),hit.getY())){
+            oldX=hit.getX();
+            oldY=hit.getY();
+            position(id,oldX,oldY);
+        }else Toast.makeText(owner,"That spot is occupied",Toast.LENGTH_SHORT).show();
+        cancel();
     }
     private void showWheel(String id){
         overlay=new FrameLayout(owner);
@@ -340,53 +374,56 @@ final class HomeSurface extends FrameLayout {
         int action=e.getActionMasked();
         float x=e.getX(),y=e.getY();
         if(action==MotionEvent.ACTION_DOWN){
-            reset();
-            tracking=true;
+            cancel();
+            gesture=Gesture.PRESS;
             x0=x;y0=y;
             for(View v:keys.keySet()){
                 if(x>=v.getX() && x<v.getX()+width && y>=v.getY() && y<v.getY()+height)hit=v;
             }
             if(hit!=null){oldX=hit.getX();oldY=hit.getY();}
-            if(!moving)postDelayed(hold,hit!=null && radial(hit)?280:ViewConfiguration.getLongPressTimeout());
+            postDelayed(hold,ViewConfiguration.getLongPressTimeout());
             return true;
         }
-        if(!tracking)return true;
         if(action==MotionEvent.ACTION_CANCEL || action==MotionEvent.ACTION_POINTER_DOWN){
-            reset();
+            cancel();
             return true;
         }
         boolean up=action==MotionEvent.ACTION_UP;
         float dx=x-x0,dy=y-y0;
-        if(moving){
-            if(hit!=null){
-                hit.setX(bound(oldX+dx,getWidth()-width));
-                hit.setY(bound(oldY+dy,getHeight()-height));
+        // Only PRESS can choose a gesture. No change of direction or timeout can steal it.
+        if(gesture==Gesture.PRESS && Math.hypot(dx,dy)>slop){
+            removeCallbacks(hold);
+            if(hit!=null && radial(hit)){
+                gesture=Gesture.RADIAL;
+                if(!up)showWheel(keys.get(hit));
+            }else gesture=Gesture.SWIPE;
+        }
+        switch(gesture){
+            case DRAG:
+                drag(x,y,up);
+                break;
+            case RADIAL:
                 if(up){
-                    if(!occupied(hit,hit.getX(),hit.getY())){
-                        position(keys.get(hit),hit.getX(),hit.getY());
-                        hit=null;
-                    }else Toast.makeText(owner,"That spot is occupied",Toast.LENGTH_SHORT).show();
+                    int slotIndex=direction(dx,dy,dp(22));
+                    App app=slotIndex<0?null:visible.get(slot(keys.get(hit),slotIndex));
+                    cancel();
+                    if(app!=null)owner.launch(app);
+                }else select(dx,dy);
+                break;
+            case SWIPE:
+                if(-dy>Math.max(dp(52),Math.abs(dx)*1.3f)){
+                    cancel();
+                    owner.showList(false);
+                }else if(up)cancel();
+                break;
+            case PRESS:
+                if(up){
+                    View v=hit;
+                    cancel();
+                    if(v!=null)v.performClick();
                 }
-            }else if(up)moveMode(false);
-            if(up)reset();
-        }else if(overlay!=null){
-            select(dx,dy);
-            if(up){
-                App app=selected<0?null:visible.get(slot(keys.get(hit),selected));
-                reset();
-                if(app!=null)owner.launch(app);
-            }
-        }else{
-            float distance=Math.max(Math.abs(dx),Math.abs(dy));
-            if(distance>slop)removeCallbacks(hold);
-            if(-dy>Math.max(dp(52),Math.abs(dx)*1.3f)){
-                reset();
-                owner.showList(false);
-            }else if(up){
-                View v=hit;
-                reset();
-                if(distance<=slop && v!=null)v.performClick();
-            }
+                break;
+            case IDLE: break;
         }
         return true;
     }

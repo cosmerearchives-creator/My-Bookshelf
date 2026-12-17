@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
         if (!prefs.getBoolean("welcome",false)) {
             prefs.edit().putBoolean("welcome",true).apply();
             new AlertDialog.Builder(this).setTitle("Lark Launcher")
-                .setMessage("Swipe up for all apps. Hold empty space to create a radial menu or move icons. Tap a menu to edit, or hold and slide to launch.")
+                .setMessage("Swipe up for all apps. Hold empty space to create a radial menu. Swipe a menu to launch. Hold any home icon to move it.")
                 .setPositiveButton("Choose home app",(d,w)->defaults())
                 .setNegativeButton("Try first",null).show();
         }
@@ -127,7 +127,7 @@ public final class MainActivity extends Activity {
     private void filter() {
         String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
         drawer.items.clear();
-        for (App a : installed) if (hidden.contains(a.id)==managing && a.search.contains(q)) drawer.items.add(a);
+        for (App a : installed) if (hidden.contains(a.id)==managing && (managing || !home.onHome(a.id)) && a.search.contains(q)) drawer.items.add(a);
         drawer.index();
         drawer.notifyDataSetChanged();
         list.setFastScrollEnabled(drawer.items.size()>24);
@@ -193,7 +193,6 @@ public final class MainActivity extends Activity {
     private void menu(View anchor) {
         PopupMenu menu = new PopupMenu(this,anchor);
         menu.getMenu().add("New radial menu").setOnMenuItemClickListener(i->{home.create();return true;});
-        menu.getMenu().add("Move icons").setOnMenuItemClickListener(i->{home.moveIcons();return true;});
         menu.getMenu().add(managing?"All apps":"Hidden apps").setOnMenuItemClickListener(i->{showList(!managing);return true;});
         menu.getMenu().add("Default home app").setOnMenuItemClickListener(i->{defaults();return true;});
         menu.getMenu().add("Check for updates").setOnMenuItemClickListener(i->{updates.check(true);return true;});
@@ -215,19 +214,22 @@ public final class MainActivity extends Activity {
         refresh();
         Toast.makeText(this,app.name+" restored",Toast.LENGTH_SHORT).show();
     }
-    void options(App app) {
+    void unpin(String id) {
+        pins.remove(id);
+        prefs.edit().remove("x:"+id).remove("y:"+id).apply();
+        save();
+        refresh();
+        Toast.makeText(this,home.onHome(id)?"Still assigned to a radial menu":"Moved to All apps",Toast.LENGTH_SHORT).show();
+    }
+    private void options(App app) {
         if (managing && hidden.contains(app.id)) {unhide(app);return;}
-        int pos = pins.indexOf(app.id);
         List<String> choices = new ArrayList<>();
-        choices.add(pos<0?"Add to home":"Remove from home");
-        if (pos>=0) choices.add("Move icons");
+        choices.add("Add to home");
         choices.add("Hide app");
         choices.add("App info");
         new AlertDialog.Builder(this).setTitle(app.name).setItems(choices.toArray(new String[0]),(d,i)->{
             switch (choices.get(i)) {
                 case "Add to home": pins.add(app.id); break;
-                case "Remove from home": pins.remove(app.id); break;
-                case "Move icons": home.moveIcons(); return;
                 case "Hide app": hidden.add(app.id); break;
                 default: open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.component.getPackageName())));return;
             }
