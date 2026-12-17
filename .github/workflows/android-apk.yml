@@ -1,4 +1,4 @@
-name: Build and publish Bookshelf APK
+name: Build Lark Launcher
 on:
   push:
     branches: [main]
@@ -17,40 +17,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
-      - name: Prepare APK
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - run: gradle --no-daemon assembleRelease
+      - name: Verify package, home intent and version
         run: |
-          if [[ -n "$KEYSTORE" ]]; then
-            umask 077
-            trap 'rm -f "$RUNNER_TEMP/bookshelf.jks"' EXIT
-            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/bookshelf.jks"
-            gradle --no-daemon assembleRelease
-            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-            "$signer" sign --ks "$RUNNER_TEMP/bookshelf.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out Bookshelf.apk app/build/outputs/apk/release/app-release-unsigned.apk
-            "$signer" verify Bookshelf.apk
-            echo "SIGNING=Release signing enabled." >> "$GITHUB_ENV"
-          else
-            cp app/build/outputs/apk/debug/app-debug.apk Bookshelf.apk
-            echo "SIGNING=Debug signatures can differ between builds and prevent in-place updates. Uninstalling clears your library." >> "$GITHUB_ENV"
-          fi
-      - name: Verify standalone Bookshelf application ID
-        run: |
-          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$aapt" dump badging Bookshelf.apk > "$RUNNER_TEMP/bookshelf-badging.txt"
-          grep -F "package: name='com.cosmerearchives.mybookshelf'" "$RUNNER_TEMP/bookshelf-badging.txt"
+          tools=$(dirname "$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)")
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk Lark-unsigned.apk
+          "$tools/aapt" dump badging Lark-unsigned.apk > badging.txt
+          grep -F "package: name='com.cosmerearchives.lark' versionCode='$((1000000+GITHUB_RUN_NUMBER))'" badging.txt
+          "$tools/aapt" dump xmltree Lark-unsigned.apk AndroidManifest.xml > manifest.txt
+          grep -F 'android.intent.category.HOME' manifest.txt
+          grep -F 'android.intent.category.DEFAULT' manifest.txt
+          grep -F 'android.intent.category.LAUNCHER' manifest.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Bookshelf-APK
-          path: Bookshelf.apk
-      - name: Publish to GitHub Releases
+          name: Lark-unsigned
+          path: Lark-unsigned.apk
+      - name: Sign when the matching launcher key is configured
         if: github.ref == 'refs/heads/main'
         env:
+          KEYSTORE: ${{ secrets.LARK_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.LARK_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.8.${GITHUB_RUN_NUMBER}" Bookshelf.apk --title "Bookshelf v0.8.${GITHUB_RUN_NUMBER}" --notes "Android test build. Checks this repository for newer versions at startup. Android requires installation approval. $SIGNING" --latest --target "${GITHUB_SHA}"
+          if [[ -z "$KEYSTORE" ]]; then echo "Waiting for private signing"; exit 0; fi
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/lark.p12"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/lark.p12"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/lark.p12" --ks-key-alias launcher --ks-pass env:PASSWORD --out Lark.apk Lark-unsigned.apk
+          "$TOOLS/apksigner" verify --print-certs Lark.apk > cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $(cat signing.sha256)" cert.txt
+          gh release create "v1.0.$GITHUB_RUN_NUMBER" Lark.apk --title "Lark Launcher 1.0.$GITHUB_RUN_NUMBER" --notes "Swipe up for all apps. Hold an app to customize." --latest --target "$GITHUB_SHA"

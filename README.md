@@ -1,35 +1,9 @@
-# Bookshelf
+# Lark Launcher
 
-Android 8+ personal library. Scan an ISBN barcode or enter a title manually.
-Tap a cover to edit, move between My shelf and Wishlist, or remove the book.
-Search applies to the active collection.
+Android 8 and newer. Install Lark.apk from Releases and choose Lark in Android's default home app settings. Bookshelf remains separate.
 
-Book details live in WebView local storage. Clearing app data or uninstalling can
-erase the library. ISBN queries and cover requests go to Open Library.
-Covers depend on edition availability and connectivity.
+Home shows pinned apps on the system wallpaper. Swipe up to browse the alphabetical list. If your grid scrolls, swipe up again at the bottom. Hold a shortcut to pin, remove, move or hide it. Use the All apps menu to restore hidden apps, change home apps or check for updates. Hiding affects only Lark's display. It does not disable apps or protect them from other users. Only the current Android profile is listed.
 
-Build with JDK 17, Android SDK 35 and Gradle 8.9 using `gradle assembleDebug`.
+Lark checks GitHub Releases at most once every six hours on resume unless manually requested. Downloading and installing both require consent. The launcher verifies package identity, version and signer. No app inventory leaves the device.
 
-Run `python tests/bookshelf.py` with Playwright and Chromium at /usr/bin/chromium.
-The test simulates catalog responses and scanner input. Check camera permission,
-barcode recognition, and live metadata on a device.
-
-Bookshelf checks GitHub Releases at startup and offers to download newer APKs.
-Android requires installation approval and matching signing certificates.
-For stable signing configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as GitHub Actions secrets.
-Without a keystore the workflow publishes a debug build for testing.
-
-## Shelf views and backups
-
-Switch between Covers and Spines on either collection. Generated spines use the
-title, author and a darkened dominant cover color, with a stable fallback color
-when the cover is unavailable. To replace one, open a book, expand Spine photo,
-take or select a picture, adjust the crop and save. Use generated spine removes
-that photo when saved. Only the cropped JPEG is stored in the library.
-
-Library backup saves both collections and their spine photos to a JSON file.
-Choose a location outside the app and keep it private. Restore replaces both
-collections after confirmation. Front covers are looked up again by ISBN.
-Photo capacity depends on WebView local storage limits. The photo tests require
-Pillow in addition to Playwright.
+Build with Gradle 8.9, JDK 17 and SDK 35 using `gradle assembleRelease`. The workflow validates the unsigned release. Automatic publishing requires LARK_KEYSTORE_BASE64 (base64 PKCS12, alias launcher) and LARK_PASSWORD. The release certificate must match signing.sha256. Without those secrets use the matching private key offline to sign the workflow artifact and publish Lark.apk as v1.0.RUN_NUMBER. Never commit the keystore or password.
