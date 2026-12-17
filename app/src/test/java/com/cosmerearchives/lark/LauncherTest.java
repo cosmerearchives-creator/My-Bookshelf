@@ -13,7 +13,7 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk=34)
+@Config(sdk=34, qualifiers="w720dp-h1280dp-mdpi")
 public class LauncherTest {
     private static <T extends View> T find(View view, Class<T> type) {
         if(type.isInstance(view)) return type.cast(view);
@@ -80,9 +80,12 @@ public class LauncherTest {
     }
 
     private void layout(HomeSurface home){
+        // Use the actual content bounds so a queued Android layout during the hold
+        // cannot resize the surface relative to the synthetic touch coordinates.
+        View parent=(View)home.getParent();
         int exact=View.MeasureSpec.EXACTLY;
-        home.measure(View.MeasureSpec.makeMeasureSpec(720,exact),View.MeasureSpec.makeMeasureSpec(1280,exact));
-        home.layout(0,0,720,1280);
+        home.measure(View.MeasureSpec.makeMeasureSpec(parent.getWidth(),exact),View.MeasureSpec.makeMeasureSpec(parent.getHeight(),exact));
+        home.layout(0,0,parent.getWidth(),parent.getHeight());
     }
     private void touch(HomeSurface home,int action,float x,float y){
         MotionEvent e=MotionEvent.obtain(1,5,action,x,y,0);
@@ -115,8 +118,8 @@ public class LauncherTest {
             touch(home,0,315,490);
             waitForHold();
             float bottom=home.getHeight()-32*a.getResources().getDisplayMetrics().density;
-            touch(home,2,360,bottom);
-            touch(home,1,360,bottom);
+            touch(home,2,home.getWidth()/2f,bottom);
+            touch(home,1,home.getWidth()/2f,bottom);
             assertEquals(0,home.getChildCount());
             a.showList(false);
             assertEquals(1,find(root,ListView.class).getCount());
@@ -127,6 +130,7 @@ public class LauncherTest {
         prefs.edit().clear().putBoolean("welcome",true).putLong("checked",System.currentTimeMillis()).putString("home","").commit();
         try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=controller.get();
+            waitForHold();
             Catalog.App app=new Catalog.App(new ComponentName("test.alpha","First"),"Alpha");
             a.onApps(Collections.singletonList(app));
             HomeSurface home=find(a.findViewById(android.R.id.content),HomeSurface.class);
