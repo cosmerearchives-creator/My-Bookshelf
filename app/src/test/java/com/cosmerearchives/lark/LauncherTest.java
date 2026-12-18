@@ -184,7 +184,7 @@ public class LauncherTest {
         }
     }
 
-    @Test public void restoresHomeBeforeScanAndKeepsViewsOnReturn(){
+    @Test public void restoresHomeBeforeScanAndKeepsViewsOnReturn() throws Exception {
         SharedPreferences p=RuntimeEnvironment.getApplication().getSharedPreferences("launcher",0);
         Catalog.App app=new Catalog.App(new ComponentName("test.alpha","First"),"Alpha");
         Catalog.App radial=new Catalog.App(new ComponentName("test.beta","Second"),"Beta");
@@ -194,7 +194,8 @@ public class LauncherTest {
         List<Catalog.App> apps=Arrays.asList(app,radial);
         try(var first=Robolectric.buildActivity(MainActivity.class).setup()){
             first.get().onApps(apps);
-            assertTrue(p.getString("homeSnapshot","").contains(radial.id));
+            org.json.JSONArray rows=new org.json.JSONArray(p.getString("homeSnapshot",""));
+            assertEquals(radial.id,rows.getJSONArray(1).getString(0));
         }
         try(var controller=Robolectric.buildActivity(MainActivity.class).create()){
             MainActivity a=controller.get();
