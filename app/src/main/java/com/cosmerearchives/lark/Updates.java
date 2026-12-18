@@ -32,8 +32,13 @@ final class Updates {
         manager=activity.getSystemService(DownloadManager.class);
     }
     private long download(){return prefs.getLong("download",-1);}
+    private final Runnable automatic=()->check(false);
     void resume() {
         active=true;
+        if(!waiting && download()<0){
+            main.postDelayed(automatic,1500);
+            return;
+        }
         if(waiting && !activity.getPackageManager().canRequestPackageInstalls()){
             waiting=false;
             message("Installation permission is still off. Use Check for updates to retry.");
@@ -42,7 +47,7 @@ final class Updates {
         waiting=false;
         check(false);
     }
-    void pause(){active=false;main.removeCallbacks(poll);}
+    void pause(){active=false;main.removeCallbacks(automatic);main.removeCallbacks(poll);}
     void close(){closed=true;worker.shutdownNow();main.removeCallbacksAndMessages(null);}
     private void message(String text){Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
     private void prompt(String text,String button,Runnable action) {
@@ -52,6 +57,7 @@ final class Updates {
         dialog.show();
     }
     void check(boolean manual){
+        main.removeCallbacks(automatic);
         if(busy || (dialog!=null && dialog.isShowing())) return;
         long now=System.currentTimeMillis();
         long since=now-prefs.getLong("later",0);

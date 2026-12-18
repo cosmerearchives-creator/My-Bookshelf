@@ -55,13 +55,26 @@ final class HomeSurface extends FrameLayout {
     private String slot(String id,int i){return prefs.getString(id+":"+i,"");}
     private boolean radial(View v){return groups.contains(keys.get(v));}
 
+    Set<String> requestedIds(List<String> pins,Set<String> hidden){
+        Set<String> ids=new LinkedHashSet<>(pins);
+        for(String group:groups)for(int i=0;i<4;i++)ids.add(slot(group,i));
+        ids.remove("");
+        ids.removeAll(hidden);
+        return ids;
+    }
+
+    void updateChoices(List<App> available,Set<String> hidden){
+        visible.clear();
+        for(App a:available) if(!hidden.contains(a.id))visible.put(a.id,a);
+    }
+
     void rebuild(List<App> pinned,List<App> available,Set<String> hidden){
         cancel();
+        needsPlacement=true;
         removeAllViews();
         keys.clear();
         assigned.clear();
-        visible.clear();
-        for(App a:available) if(!hidden.contains(a.id))visible.put(a.id,a);
+        updateChoices(available,hidden);
         for(App a:pinned){
             assigned.add(a.id);
             View tile=owner.shortcut(a);
@@ -125,10 +138,12 @@ final class HomeSurface extends FrameLayout {
         }
         return false;
     }
+    private boolean needsPlacement=true;
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
         super.onLayout(changed,l,t,r,b);
         int maxX=getWidth()-width,maxY=getHeight()-height;
-        if(maxX<0 || maxY<0)return;
+        if(maxX<0 || maxY<0 || (!changed && !needsPlacement))return;
+        needsPlacement=false;
         for(Map.Entry<View,String> entry:keys.entrySet()){
             View v=entry.getKey();
             String id=entry.getValue();

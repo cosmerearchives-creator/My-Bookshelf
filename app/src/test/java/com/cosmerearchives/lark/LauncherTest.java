@@ -183,4 +183,34 @@ public class LauncherTest {
             assertEquals(1,drawer.getCount());
         }
     }
+
+    @Test public void restoresHomeBeforeScanAndKeepsViewsOnReturn(){
+        SharedPreferences p=RuntimeEnvironment.getApplication().getSharedPreferences("launcher",0);
+        Catalog.App app=new Catalog.App(new ComponentName("test.alpha","First"),"Alpha");
+        Catalog.App radial=new Catalog.App(new ComponentName("test.beta","Second"),"Beta");
+        p.edit().clear().putBoolean("welcome",true).putLong("checked",System.currentTimeMillis())
+            .putString("home",app.id).putString("radials","group").putString("name:group","Tools")
+            .putString("group:0",radial.id).commit();
+        List<Catalog.App> apps=Arrays.asList(app,radial);
+        try(var first=Robolectric.buildActivity(MainActivity.class).setup()){
+            first.get().onApps(apps);
+            assertTrue(p.getString("homeSnapshot","").contains(radial.id));
+        }
+        try(var controller=Robolectric.buildActivity(MainActivity.class).create()){
+            MainActivity a=controller.get();
+            HomeSurface home=find(a.findViewById(android.R.id.content),HomeSurface.class);
+            assertEquals(2,home.getChildCount());
+            assertTrue(home.onHome(app.id));
+            assertTrue(home.onHome(radial.id));
+            View pin=home.getChildAt(0), menu=home.getChildAt(1);
+            a.onApps(apps);
+            a.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN);
+            a.onNewIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+            assertSame(pin,home.getChildAt(0));
+            assertSame(menu,home.getChildAt(1));
+            a.onApps(Collections.singletonList(radial));
+            assertEquals(1,home.getChildCount());
+            assertFalse(home.onHome(app.id));
+        }
+    }
 }

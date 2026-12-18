@@ -12,6 +12,7 @@ import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.util.*;
+import org.json.*;
 import com.cosmerearchives.lark.Catalog.App;
 
 public final class MainActivity extends Activity {
@@ -78,6 +79,8 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         catalog = new Catalog(this,dp(54),this::onApps);
+        restoreHome();
+        catalog.start();
         updates = new Updates(this,prefs);
         if (!prefs.getBoolean("welcome",false)) {
             prefs.edit().putBoolean("welcome",true).apply();
@@ -86,6 +89,28 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Choose home app",(d,w)->defaults())
                 .setNegativeButton("Try first",null).show();
         }
+    }
+
+    // Restore only the shortcuts needed for the first frame. The full package
+    // scan subsequently reconciles removed, renamed and updated activities.
+    private String snapshot;
+    private void restoreHome(){
+        String saved=prefs.getString("homeSnapshot",null);
+        if(saved==null)return;
+        try{
+            JSONArray rows=new JSONArray(saved);
+            List<App> cached=new ArrayList<>();
+            for(int i=0;i<rows.length();i++){
+                JSONArray row=rows.getJSONArray(i);
+                ComponentName c=ComponentName.unflattenFromString(row.getString(0));
+                if(c==null)return;
+                cached.add(new App(c,row.getString(1),row.getString(2)));
+            }
+            installed=cached;
+            for(App app:cached)byId.put(app.id,app);
+            snapshot=saved;
+            refresh();
+        }catch(JSONException ignored){ /* Rebuild from the package manager. */ }
     }
 
     void onApps(List<App> apps) {
@@ -111,17 +136,35 @@ public final class MainActivity extends Activity {
             save();
         }
         loaded = true;
-        refresh();
+        refresh(true);
     }
 
     private void save() {
         prefs.edit().putString("home",TextUtils.join("\n",pins))
             .putStringSet("hidden",new HashSet<>(hidden)).apply();
     }
-    void refresh() {
-        List<App> pinned=new ArrayList<>();
-        for(String id:pins)if(byId.containsKey(id) && !hidden.contains(id))pinned.add(byId.get(id));
-        home.rebuild(pinned,installed,hidden);
+    void refresh(){refresh(false);}
+    private void refresh(boolean reconcile) {
+        Set<String> ids=home.requestedIds(pins,hidden);
+        catalog.setHomeIds(ids);
+        JSONArray rows=new JSONArray();
+        for(String id:ids){
+            App app=byId.get(id);
+            if(app!=null)rows.put(new JSONArray().put(id).put(app.name).put(app.revision));
+        }
+        String current=rows.toString();
+        boolean same=current.equals(snapshot);
+        if(loaded && !same){
+            snapshot=current;
+            prefs.edit().putString("homeSnapshot",current).apply();
+        }
+        if(reconcile && same && !catalog.changedOnHome(ids)){
+            home.updateChoices(installed,hidden);
+        }else{
+            List<App> pinned=new ArrayList<>();
+            for(String id:pins)if(byId.containsKey(id) && !hidden.contains(id))pinned.add(byId.get(id));
+            home.rebuild(pinned,installed,hidden);
+        }
         if (panel!=null && panel.getVisibility()==View.VISIBLE) filter();
     }
     private void filter() {
@@ -250,7 +293,7 @@ public final class MainActivity extends Activity {
     }
     void showHome() {
         if (panel==null || panel.getVisibility()!=View.VISIBLE) return;
-        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
+        if(search.hasFocus())getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
         panel.setVisibility(View.GONE);
         home.setVisibility(View.VISIBLE);
         managing = false;
@@ -275,7 +318,7 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);showHome();home.cancel();}
     @Override protected void onResume(){super.onResume();updates.resume();}
     @Override protected void onPause(){home.cancel();updates.pause();super.onPause();}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(catalog!=null && level>=TRIM_MEMORY_RUNNING_LOW)catalog.trim();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(catalog!=null && level!=TRIM_MEMORY_UI_HIDDEN && level>=TRIM_MEMORY_RUNNING_LOW)catalog.trim();}
     @Override protected void onDestroy(){catalog.close();updates.close();super.onDestroy();}
 
     private final class Apps extends BaseAdapter implements SectionIndexer {
